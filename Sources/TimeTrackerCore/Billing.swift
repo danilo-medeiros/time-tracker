@@ -133,7 +133,7 @@ public struct BillingData: Codable, Equatable {
         let sections = clientProjects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             .compactMap { project -> InvoiceDraft.Section? in
                 guard let tasks = tasksByProject[project.id] else { return nil }
-                let lines = tasks.map { key, task in
+                let lines = tasks.map { key, task -> InvoiceDraft.Line in
                     var exact = Decimal(task.seconds) * rate / 3600
                     var amount = Decimal.zero
                     NSDecimalRound(&amount, &exact, scale, .plain)

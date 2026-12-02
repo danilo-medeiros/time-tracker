@@ -1,12 +1,12 @@
 # Time Tracker
 
-A native macOS time tracker with a dedicated window. Start a timer with a description, optionally assign it to a project, or reuse a recent entry.
+A local-first macOS app for tracking time spent on tasks and projects. Start a timer with a description, optionally assign it to a project, or reuse a recent entry.
 
 ## Install — no build tools needed
 
 Requires **macOS 13 Ventura or later**. The universal download runs on **Apple Silicon and Intel** Macs.
 
-1. Open the [latest release](https://github.com/danilo-medeiros/clockify-bar/releases/latest).
+1. When a packaged release is available, open the [latest release](https://github.com/danilo-medeiros/time-tracker/releases/latest).
 2. Download **Time-Tracker-VERSION-macOS-universal.zip** under **Assets**. Choose the app ZIP, not “Source code.”
 3. Unzip it and drag **Time Tracker.app** into **Applications**.
 4. Open **Time Tracker**. The tracker opens in its own window and appears in the Dock.
@@ -61,8 +61,8 @@ New installations save projects and all time entries, including any running time
 Building from source requires Xcode or compatible Swift tools (Swift 5.9+). Clone the repository, then build:
 
 ```sh
-git clone https://github.com/danilo-medeiros/clockify-bar.git
-cd clockify-bar
+git clone https://github.com/danilo-medeiros/time-tracker.git
+cd time-tracker
 bash scripts/build-app.sh
 open "dist/Time Tracker.app"
 ```

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Time Tracker</string>
+    <key>CFBundleDisplayName</key><string>Time Tracker</string>
+    <key>CFBundleIdentifier</key><string>com.local.ClockifyBar</string>
+    <key>CFBundleExecutable</key><string>TimeTracker</string>
+    <key>CFBundleIconFile</key><string>AppIcon.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Time Tracker uses Calendar access to keep completed entries in the calendar you choose.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Time Tracker reads and updates its synced events in the calendar you choose.</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>

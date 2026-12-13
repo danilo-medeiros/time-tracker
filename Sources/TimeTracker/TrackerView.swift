@@ -161,8 +161,9 @@ struct TrackerView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [])
             .accessibilityLabel("Stop tracking")
-            .help("Stop tracking")
+            .help("Stop tracking (Space)")
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 22)

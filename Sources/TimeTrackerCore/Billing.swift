@@ -28,6 +28,12 @@ public struct BillingMonth: Codable, Equatable {
     public let year: Int
     public let month: Int
 
+    public init?(year: Int, month: Int) {
+        guard (1...9999).contains(year), (1...12).contains(month) else { return nil }
+        self.year = year
+        self.month = month
+    }
+
     public init(containing date: Date, calendar: Calendar) {
         year = calendar.component(.year, from: date)
         month = calendar.component(.month, from: date)
@@ -146,15 +152,18 @@ public struct BillingData: Codable, Equatable {
                             sections: sections, entryIDs: sortedIDs)
     }
 
+    @discardableResult
     public mutating func issue(_ draft: InvoiceDraft, calendar: Calendar,
-                               projects: [Project], entries: [TimeEntry], now: Date = Date()) throws {
+                               projects: [Project], entries: [TimeEntry], now: Date = Date()) throws -> IssuedInvoice {
         let clientID = draft.client.id
         guard invoice(clientID: clientID, month: draft.month) == nil else { throw BillingError.invoiceAlreadyIssued }
         guard !draft.issuer.name.isEmpty, !draft.entryIDs.isEmpty,
               draft == self.draft(clientID: clientID, month: draft.month, calendar: calendar,
                                  projects: projects, entries: entries) else { throw BillingError.draftChanged }
         let next = (invoices.last?.sequence ?? 0) + 1
-        invoices.append(IssuedInvoice(sequence: next, issuedAt: now,
-                                      timeZoneIdentifier: calendar.timeZone.identifier, draft: draft))
+        let invoice = IssuedInvoice(sequence: next, issuedAt: now,
+                                    timeZoneIdentifier: calendar.timeZone.identifier, draft: draft)
+        invoices.append(invoice)
+        return invoice
     }
 }

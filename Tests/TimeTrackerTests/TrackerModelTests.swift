@@ -152,6 +152,32 @@ final class TrackerModelTests: XCTestCase {
     }
 
     @MainActor
+    func testExternalStoreChangesRefreshModelAndRequestSync() throws {
+        let store = makeStore()
+        var changeCount = 0
+        let model = TrackerModel(store: store) { changeCount += 1 }
+        model.reload()
+        model.reloadIfStoreChanged()
+        XCTAssertEqual(changeCount, 1)
+
+        let externalTimer = try store.transaction {
+            try $0.startTimer(description: "External timer", projectID: nil)
+        }
+        model.reloadIfStoreChanged()
+        XCTAssertEqual(model.running, externalTimer)
+        XCTAssertEqual(changeCount, 2)
+
+        _ = try store.transaction { try $0.stopTimer(id: externalTimer.id) }
+        model.reloadIfStoreChanged()
+        XCTAssertNil(model.running)
+        XCTAssertEqual(model.completed.first?.id, externalTimer.id)
+        XCTAssertEqual(changeCount, 3)
+
+        model.reloadIfStoreChanged()
+        XCTAssertEqual(changeCount, 3)
+    }
+
+    @MainActor
     func testStaleModelCannotStartSecondTimerOrStopNewTimer() throws {
         let store = makeStore()
         let first = TrackerModel(store: store)

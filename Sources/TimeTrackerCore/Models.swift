@@ -4,7 +4,7 @@ public enum ProjectColor: String, Codable, CaseIterable {
     case blue, purple, teal, orange, pink, indigo, green, red
 }
 
-public struct Project: Codable, Identifiable {
+public struct Project: Codable, Identifiable, Equatable {
     public let id: UUID
     public var name: String
     public var billable: Bool

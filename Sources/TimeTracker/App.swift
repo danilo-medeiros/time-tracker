@@ -18,7 +18,17 @@ struct TimeTrackerApp: App {
         Window("Time Tracker", id: "tracker") {
             TrackerView(model: model)
                 .frame(minWidth: 720, minHeight: 460)
-                .task { model.reload() }
+                .task {
+                    model.reload()
+                    while !Task.isCancelled {
+                        do {
+                            try await Task.sleep(nanoseconds: 2_000_000_000)
+                        } catch {
+                            return
+                        }
+                        model.reloadIfStoreChanged()
+                    }
+                }
         }
         .defaultSize(width: 1020, height: 670)
         .windowStyle(.hiddenTitleBar)

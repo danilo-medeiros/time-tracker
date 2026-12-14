@@ -14,6 +14,8 @@ final class TrackerModel: ObservableObject {
 
     private let store: LocalStore
     private let onDataChange: () -> Void
+    private var observedVersion: LocalStore.FileVersion?
+    private var appliedData: TrackingData?
 
     init(store: LocalStore = LocalStore(), onDataChange: @escaping () -> Void = {}) {
         self.store = store
@@ -27,8 +29,22 @@ final class TrackerModel: ObservableObject {
     var projectColors: ProjectColors { ProjectColors(projects: storedProjects) }
 
     func reload() {
+        loadStore(onlyIfChanged: false)
+    }
+
+    func reloadIfStoreChanged() {
+        loadStore(onlyIfChanged: true)
+    }
+
+    private func loadStore(onlyIfChanged: Bool) {
         do {
-            apply(try store.load())
+            // Capture the version before reading so a replacement during the load is checked again.
+            let version = try store.fileVersion()
+            guard !onlyIfChanged || !isLoaded || observedVersion != version else { return }
+            let data = try store.load()
+            observedVersion = version
+            guard !onlyIfChanged || !isLoaded || appliedData != data else { return }
+            apply(data)
             error = nil
         } catch {
             isLoaded = false
@@ -38,140 +54,45 @@ final class TrackerModel: ObservableObject {
 
     @discardableResult
     func start(description: String, copying entry: TimeEntry? = nil, now: Date = Date()) -> Bool {
-        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !description.isEmpty || entry != nil else { return false }
-        guard description.count <= 3000 else {
-            error = "Descriptions can contain up to 3,000 characters."
-            return false
-        }
-
-        let projectID = entry == nil ? selectedProjectID : entry?.projectID
-        return update { data in
-            guard data.running == nil else { throw TrackingError.timerAlreadyRunning }
-            let project = data.projects.first { $0.id == projectID }
-            data.entries.append(TimeEntry(description: description, projectID: projectID,
-                                          billable: entry?.billable ?? project?.billable ?? false,
-                                          start: now))
-        }
+        guard entry != nil || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let projectID = selectedProjectID
+        return update { try $0.startTimer(description: description, projectID: projectID, copying: entry, now: now) }
     }
 
     func stop(now: Date = Date()) {
         guard let running else { return }
-        update { data in
-            guard let index = data.entries.firstIndex(where: { $0.id == running.id && $0.isRunning })
-            else { throw TrackingError.timerAlreadyStopped }
-            data.entries[index].timeInterval.end = max(now, running.timeInterval.start)
-        }
+        update { try $0.stopTimer(id: running.id, now: now) }
     }
 
     func edit(_ entry: TimeEntry, description: String, projectID: UUID?, billable: Bool,
               start: Date, end: Date) -> Bool {
-        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !description.isEmpty || entry.description.isEmpty else {
-            error = "Enter an activity name."
-            return false
-        }
-        guard description.count <= 3000 else {
-            error = "Descriptions can contain up to 3,000 characters."
-            return false
-        }
-        guard end >= start else {
-            error = "The end time must be on or after the start time."
-            return false
-        }
-        return update { data in
-            let index = try completedIndex(of: entry, in: data)
-            data.entries[index].description = description
-            data.entries[index].projectID = projectID
-            data.entries[index].billable = billable
-            data.entries[index].timeInterval.start = start
-            data.entries[index].timeInterval.end = end
-        }
+        update { try $0.editEntry(entry, description: description, projectID: projectID, billable: billable,
+                                  start: start, end: end) }
     }
 
     func remove(_ entry: TimeEntry) {
-        update { data in
-            let index = try completedIndex(of: entry, in: data)
-            data.entries.remove(at: index)
-        }
-    }
-
-    private func completedIndex(of entry: TimeEntry, in data: TrackingData) throws -> Int {
-        guard !entry.isRunning, let index = data.entries.firstIndex(of: entry) else {
-            throw TrackingError.entryChanged
-        }
-        return index
+        update { try $0.removeEntry(entry) }
     }
 
     @discardableResult
     func addProject(name: String, billable: Bool, clientID: UUID? = nil, color: ProjectColor? = nil) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return false }
-        let project = Project(name: name, billable: billable, clientID: clientID, color: color)
-        guard update({ data in
-            try Self.validateClient(clientID, in: data)
-            data.projects.append(project)
-        }) else { return false }
-        selectedProjectID = project.id
+        var created: Project?
+        guard update({ created = try $0.addProject(name: name, billable: billable, clientID: clientID, color: color) })
+        else { return false }
+        selectedProjectID = created?.id
         return true
     }
 
     func editProject(_ project: Project, name: String, billable: Bool, clientID: UUID?, color: ProjectColor?) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return false }
-        return update { data in
-            guard let index = data.projects.firstIndex(where: { $0.id == project.id })
-            else { throw TrackingError.projectChanged }
-            let current = data.projects[index]
-            guard current.name == project.name || current.name == name,
-                  current.billable == project.billable || current.billable == billable,
-                  current.clientID == project.clientID || current.clientID == clientID,
-                  current.color == project.color || current.color == color
-            else { throw TrackingError.projectChanged }
-            try Self.validateClient(clientID, in: data)
-            data.projects[index].name = name
-            data.projects[index].billable = billable
-            data.projects[index].clientID = clientID
-            data.projects[index].color = color
-        }
-    }
-
-    private static func validateClient(_ id: UUID?, in data: TrackingData) throws {
-        if let id, data.billing?.clients.contains(where: { $0.id == id }) != true {
-            throw BillingError.clientChanged
-        }
+        update { try $0.editProject(project, name: name, billable: billable, clientID: clientID, color: color) }
     }
 
     func saveClient(_ client: BillingClient, replacing original: BillingClient?) -> Bool {
-        guard !client.contact.name.isEmpty, Locale.commonISOCurrencyCodes.contains(client.currency),
-              client.hourlyRate.map({ !$0.isNaN && $0 > 0 }) ?? true
-        else {
-            error = BillingError.invalidDetails.localizedDescription
-            return false
-        }
-        return update { data in
-            var billing = data.billing ?? BillingData()
-            if let original {
-                guard let index = billing.clients.firstIndex(where: { $0.id == client.id }),
-                      billing.clients[index] == original || billing.clients[index] == client
-                else { throw BillingError.clientChanged }
-                billing.clients[index] = client
-            } else {
-                guard !billing.clients.contains(where: { $0.id == client.id }) else { throw BillingError.clientChanged }
-                billing.clients.append(client)
-            }
-            data.billing = billing
-        }
+        update { try $0.saveClient(client, replacing: original) }
     }
 
     func saveIssuer(_ issuer: BillingContact, replacing original: BillingContact) -> Bool {
-        guard !issuer.name.isEmpty else { return false }
-        return update { data in
-            var billing = data.billing ?? BillingData()
-            guard billing.issuer == original || billing.issuer == issuer else { throw BillingError.issuerChanged }
-            billing.issuer = issuer
-            data.billing = billing
-        }
+        update { try $0.saveIssuer(issuer, replacing: original) }
     }
 
     func invoiceDraft(clientID: UUID, month: BillingMonth, calendar: Calendar) -> InvoiceDraft? {
@@ -180,11 +101,7 @@ final class TrackerModel: ObservableObject {
     }
 
     func issueInvoice(_ draft: InvoiceDraft, calendar: Calendar) -> Bool {
-        update { data in
-            var billing = data.billing ?? BillingData()
-            try billing.issue(draft, calendar: calendar, projects: data.projects, entries: data.entries)
-            data.billing = billing
-        }
+        update { try $0.issueInvoice(draft, calendar: calendar) }
     }
 
     @discardableResult
@@ -207,6 +124,7 @@ final class TrackerModel: ObservableObject {
     }
 
     private func apply(_ data: TrackingData) {
+        appliedData = data
         running = data.running
         completed = data.entries.filter { !$0.isRunning }.sorted {
             $0.timeInterval.start > $1.timeInterval.start
@@ -216,21 +134,5 @@ final class TrackerModel: ObservableObject {
         if !storedProjects.contains(where: { $0.id == selectedProjectID }) { selectedProjectID = nil }
         isLoaded = true
         onDataChange()
-    }
-
-    private enum TrackingError: LocalizedError {
-        case timerAlreadyRunning
-        case timerAlreadyStopped
-        case entryChanged
-        case projectChanged
-
-        var errorDescription: String? {
-            switch self {
-            case .timerAlreadyRunning: return "A timer is already running."
-            case .timerAlreadyStopped: return "That timer has already stopped."
-            case .entryChanged: return "That entry changed or was removed. Reopen it from the list."
-            case .projectChanged: return "That project changed or was removed. Reopen it from the list."
-            }
-        }
     }
 }

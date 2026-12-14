@@ -56,6 +56,10 @@ The first sync includes existing completed entries. Time Tracker updates or remo
 
 New installations save projects and all time entries, including any running timer, in `~/Library/Application Support/Time Tracker/tracking.json`. If you used the local version before the rename, Time Tracker can continue using your existing file in `~/Library/Application Support/Clockify Bar/`. To back up the tracker, quit the app and copy its `tracking.json` file. Entries recorded in the online Clockify service stay in your Clockify account.
 
+## MCP server
+
+Time Tracker provides a local MCP server for clients that launch a server over standard input and output. It can read and write timers, sessions, projects and billing data, and generate reports using the same store as the app. See [MCP setup and tool reference](MCP/README.md).
+
 ## Development
 
 Building from source requires Xcode or compatible Swift tools (Swift 5.9+). Clone the repository, then build:

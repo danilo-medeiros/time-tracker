@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-public struct TrackingData: Codable {
+public struct TrackingData: Codable, Equatable {
     public var projects: [Project] = []
     public var entries: [TimeEntry] = []
     public var billing: BillingData?
@@ -11,7 +11,12 @@ public struct TrackingData: Codable {
     public var running: TimeEntry? { entries.first(where: \.isRunning) }
 }
 
-public struct LocalStore {
+public struct LocalStore: Sendable {
+    public struct FileVersion: Equatable {
+        fileprivate let inode: UInt64
+        fileprivate let modifiedAt: Date?
+    }
+
     private let fileURL: URL
 
     public init() {
@@ -40,6 +45,17 @@ public struct LocalStore {
 
     public var directoryURL: URL { fileURL.deletingLastPathComponent() }
 
+    public func fileVersion() throws -> FileVersion? {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            return FileVersion(inode: attributes[.systemFileNumber] as? UInt64 ?? 0,
+                               modifiedAt: attributes[.modificationDate] as? Date)
+        } catch let error as CocoaError
+            where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
+        }
+    }
+
     public func load() throws -> TrackingData {
         try loadIfPresent() ?? TrackingData()
     }
@@ -49,11 +65,18 @@ public struct LocalStore {
     }
 
     public func update(_ change: (inout TrackingData) throws -> Void) throws -> TrackingData {
+        try transaction { data in
+            try change(&data)
+            return data
+        }
+    }
+
+    public func transaction<Result>(_ change: (inout TrackingData) throws -> Result) throws -> Result {
         try Self.withExclusiveLock(for: fileURL) {
             var data = try read() ?? TrackingData()
-            try change(&data)
+            let result = try change(&data)
             try JSONEncoder().encode(data).write(to: fileURL, options: .atomic)
-            return data
+            return result
         }
     }
 

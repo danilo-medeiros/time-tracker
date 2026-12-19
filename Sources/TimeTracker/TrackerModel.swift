@@ -59,6 +59,14 @@ final class TrackerModel: ObservableObject {
         return update { try $0.startTimer(description: description, projectID: projectID, copying: entry, now: now) }
     }
 
+    @discardableResult
+    func renameRunning(to description: String) -> Bool {
+        guard let running else { return false }
+        let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != running.description else { return true }
+        return update { try $0.renameRunningTimer(id: running.id, description: trimmed) }
+    }
+
     func stop(now: Date = Date()) {
         guard let running else { return }
         update { try $0.stopTimer(id: running.id, now: now) }

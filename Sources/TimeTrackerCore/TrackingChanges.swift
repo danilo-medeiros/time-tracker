@@ -47,6 +47,16 @@ public extension TrackingData {
     }
 
     @discardableResult
+    mutating func renameRunningTimer(id: UUID, description: String) throws -> TimeEntry {
+        guard let index = entries.firstIndex(where: { $0.id == id && $0.isRunning }) else {
+            throw TrackingError.timerAlreadyStopped
+        }
+        entries[index].description = try Self.validDescription(
+            description, allowEmpty: entries[index].description.isEmpty)
+        return entries[index]
+    }
+
+    @discardableResult
     mutating func recordEntry(description: String, projectID: UUID?, billable: Bool?,
                               start: Date, end: Date) throws -> TimeEntry {
         let description = try Self.validDescription(description)

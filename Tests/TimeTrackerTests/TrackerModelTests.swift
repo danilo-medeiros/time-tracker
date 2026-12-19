@@ -278,6 +278,46 @@ final class TrackerModelTests: XCTestCase {
         return model
     }
 
+    @MainActor
+    func testRenamingRunningTimerKeepsItRunningAndSurvivesRelaunch() throws {
+        let store = makeStore()
+        let model = TrackerModel(store: store)
+        model.reload()
+        let startedAt = Date(timeIntervalSince1970: 100)
+        XCTAssertTrue(model.start(description: "Draft", now: startedAt))
+        let runningID = try XCTUnwrap(model.running?.id)
+
+        XCTAssertTrue(model.renameRunning(to: "  Write proposal  "))
+        XCTAssertEqual(model.running?.id, runningID)
+        XCTAssertEqual(model.running?.description, "Write proposal")
+        XCTAssertEqual(model.running?.timeInterval.start, startedAt)
+        XCTAssertNil(model.running?.timeInterval.end)
+
+        XCTAssertFalse(model.renameRunning(to: "   "))
+        XCTAssertEqual(model.running?.description, "Write proposal")
+
+        let relaunched = TrackerModel(store: store)
+        relaunched.reload()
+        XCTAssertEqual(relaunched.running?.description, "Write proposal")
+        relaunched.stop(now: startedAt.addingTimeInterval(60))
+        XCTAssertEqual(relaunched.completed.first?.description, "Write proposal")
+    }
+
+    @MainActor
+    func testRenamingTimerStoppedElsewhereFails() throws {
+        let store = makeStore()
+        let model = TrackerModel(store: store)
+        model.reload()
+        XCTAssertTrue(model.start(description: "Draft"))
+        let runningID = try XCTUnwrap(model.running?.id)
+        _ = try store.transaction { try $0.stopTimer(id: runningID) }
+
+        XCTAssertFalse(model.renameRunning(to: "Renamed"))
+        XCTAssertNil(model.running)
+        XCTAssertEqual(model.completed.first?.description, "Draft")
+        XCTAssertNotNil(model.error)
+    }
+
     private func makeStore() -> LocalStore {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

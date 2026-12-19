@@ -35,6 +35,9 @@ struct TrackerView: View {
     @State private var projectColor: ProjectColor?
     @State private var projectSaveFailed = false
     @FocusState private var descriptionFocused: Bool
+    @State private var runningTitle = ""
+    @State private var isEditingRunningTitle = false
+    @FocusState private var runningTitleFocused: Bool
 
     var body: some View {
         HStack(spacing: 0) {
@@ -134,9 +137,29 @@ struct TrackerView: View {
                 if let name = projectLabel(for: entry.projectID) {
                     projectBadge(name, id: entry.projectID)
                 }
-                Text(entry.title)
-                    .font(.system(size: 20, weight: .semibold))
-                    .lineLimit(2)
+                if isEditingRunningTitle {
+                    TextField("Untitled entry", text: $runningTitle)
+                        .font(.system(size: 20, weight: .semibold))
+                        .textFieldStyle(.plain)
+                        .focused($runningTitleFocused)
+                        .onSubmit { runningTitleFocused = false }
+                        .onExitCommand {
+                            runningTitle = entry.description
+                            runningTitleFocused = false
+                        }
+                        .onAppear { runningTitleFocused = true }
+                        .accessibilityLabel("Activity name")
+                } else {
+                    Text(entry.title)
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(2)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: beginRenamingRunning)
+                        .help("Click to rename")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Renames the running activity")
+                        .accessibilityAction(named: "Rename", beginRenamingRunning)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -152,7 +175,7 @@ struct TrackerView: View {
             }
             .layoutPriority(1)
 
-            Button { model.stop() } label: {
+            Button(action: stopRunning) {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 18, weight: .semibold))
                     .frame(width: 52, height: 52)
@@ -161,13 +184,17 @@ struct TrackerView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.space, modifiers: [])
+            .keyboardShortcut(isEditingRunningTitle ? nil : KeyboardShortcut(.space, modifiers: []))
             .accessibilityLabel("Stop tracking")
             .help("Stop tracking (Space)")
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 22)
         .timerCard()
+        .onChange(of: runningTitleFocused) { focused in
+            if !focused { finishRenamingRunning() }
+        }
+        .onDisappear(perform: finishRenamingRunning)
     }
 
     private var newEntryInput: some View {
@@ -358,6 +385,25 @@ struct TrackerView: View {
 
     private func startNew() {
         if canStart, model.start(description: description) { description = "" }
+    }
+
+    private func beginRenamingRunning() {
+        runningTitle = model.running?.description ?? ""
+        isEditingRunningTitle = true
+    }
+
+    /// Saves the edited name, keeping the previous one when the field is left empty.
+    private func finishRenamingRunning() {
+        guard isEditingRunningTitle else { return }
+        isEditingRunningTitle = false
+        if !runningTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            model.renameRunning(to: runningTitle)
+        }
+    }
+
+    private func stopRunning() {
+        finishRenamingRunning()
+        model.stop()
     }
 
     private func openProjectForm(for project: Project? = nil) {

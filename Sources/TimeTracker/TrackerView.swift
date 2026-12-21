@@ -220,7 +220,7 @@ struct TrackerView: View {
                         Text(projectLabel(for: model.selectedProjectID) ?? "No project")
                     }
                     .menuStyle(.borderlessButton)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize()
                     .accessibilityLabel("Choose project")
                     .accessibilityValue(projectLabel(for: model.selectedProjectID) ?? "No project")
                 }
@@ -249,11 +249,15 @@ struct TrackerView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 22)
         .timerCard()
-        .overlay(alignment: .bottomLeading) {
-            let suggestions = visibleSuggestions
-            if !suggestions.isEmpty {
-                suggestionList(suggestions)
-                    .alignmentGuide(.bottom) { $0[.top] - 6 }
+        .overlay {
+            // Pinned by explicit offset so the list always opens below the card, never over it.
+            GeometryReader { card in
+                let suggestions = visibleSuggestions
+                if !suggestions.isEmpty {
+                    suggestionList(suggestions)
+                        .frame(width: card.size.width)
+                        .offset(y: card.size.height + 6)
+                }
             }
         }
         .zIndex(1)

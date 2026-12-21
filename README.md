@@ -34,6 +34,7 @@ The ZIP should report `OK`.
 ## Use
 
 - In **Tracker**, type what you’re working on, then press Return or click Play.
+- As you type, earlier activities from the selected project are suggested below the field. Use ↑/↓ and Return, or click one, to start it again; press Esc to hide the list.
 - Use the project menu in the timer card to select a project. Create projects from that menu or from **Projects** in the sidebar.
 - While tracking, the timer card displays the elapsed time and a square stop icon above your entry history. Click the activity name to rename it without stopping the timer; press Return to save or Esc to cancel.
 - Browse completed entries below the timer. Repeated activity names within the same day and project are grouped with a combined duration. Expand a group to see its individual sessions.

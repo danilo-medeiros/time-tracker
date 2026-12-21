@@ -34,7 +34,9 @@ struct TrackerView: View {
     @State private var projectClientID: UUID?
     @State private var projectColor: ProjectColor?
     @State private var projectSaveFailed = false
-    @FocusState private var descriptionFocused: Bool
+    @State private var descriptionFocused = false
+    @State private var highlightedSuggestion: Int?
+    @State private var suggestionsDismissed = false
     @State private var runningTitle = ""
     @State private var isEditingRunningTitle = false
     @FocusState private var runningTitleFocused: Bool
@@ -223,11 +225,10 @@ struct TrackerView: View {
                     .accessibilityValue(projectLabel(for: model.selectedProjectID) ?? "No project")
                 }
 
-                TextField("What are you working on?", text: $description)
-                    .font(.system(size: 20, weight: .semibold))
-                    .textFieldStyle(.plain)
-                    .focused($descriptionFocused)
-                    .onSubmit(startNew)
+                SuggestingTextField(placeholder: "What are you working on?", text: $description,
+                                    isFocused: $descriptionFocused, onCommand: handleDescriptionCommand)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Activity name")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -248,7 +249,91 @@ struct TrackerView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 22)
         .timerCard()
+        .overlay(alignment: .bottomLeading) {
+            let suggestions = visibleSuggestions
+            if !suggestions.isEmpty {
+                suggestionList(suggestions)
+                    .alignmentGuide(.bottom) { $0[.top] - 6 }
+            }
+        }
+        .zIndex(1)
         .onAppear { descriptionFocused = true }
+        .onChange(of: description) { _ in resetSuggestions() }
+        .onChange(of: model.selectedProjectID) { _ in resetSuggestions() }
+    }
+
+    /// Earlier activities of the selected project matching what is typed, hidden once dismissed with Esc.
+    private var suggestions: [TimeEntry] {
+        TimeEntry.suggestions(matching: description, projectID: model.selectedProjectID, in: model.completed)
+    }
+
+    private var visibleSuggestions: [TimeEntry] {
+        descriptionFocused && !suggestionsDismissed ? suggestions : []
+    }
+
+    private func suggestionList(_ suggestions: [TimeEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, entry in
+                Button { startSuggestion(entry) } label: {
+                    Text(entry.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                        .foregroundStyle(index == highlightedSuggestion ? Color.white : Color.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(index == highlightedSuggestion ? dashboardBlue : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 7))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { if $0 { highlightedSuggestion = index } }
+                .accessibilityAddTraits(index == highlightedSuggestion ? .isSelected : [])
+                .accessibilityHint("Starts tracking this activity")
+            }
+        }
+        .padding(5)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 11))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.12))
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Suggestions")
+    }
+
+    private func handleDescriptionCommand(_ command: SuggestingTextField.Command) -> Bool {
+        let suggestions = visibleSuggestions
+        switch command {
+        case .down, .up:
+            guard !suggestions.isEmpty else { return false }
+            let step = command == .down ? 1 : -1
+            let next = (highlightedSuggestion ?? (command == .down ? -1 : suggestions.count)) + step
+            highlightedSuggestion = next < 0 || next >= suggestions.count ? nil : next
+            return true
+        case .submit:
+            if let index = highlightedSuggestion, suggestions.indices.contains(index) {
+                startSuggestion(suggestions[index])
+            } else {
+                startNew()
+            }
+            return true
+        case .cancel:
+            guard !suggestions.isEmpty else { return false }
+            suggestionsDismissed = true
+            highlightedSuggestion = nil
+            return true
+        }
+    }
+
+    private func resetSuggestions() {
+        highlightedSuggestion = nil
+        suggestionsDismissed = false
+    }
+
+    private func startSuggestion(_ entry: TimeEntry) {
+        if model.start(description: entry.description, copying: entry) { description = "" }
     }
 
     private var projects: some View {

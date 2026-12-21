@@ -46,17 +46,42 @@ public struct TimeEntry: Codable, Identifiable, Equatable {
 
     public var isRunning: Bool { timeInterval.end == nil }
 
-    public var normalizedDescription: String {
-        description.split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-    }
+    public var normalizedDescription: String { Self.normalize(description) }
 
     public static func recent(_ entries: [TimeEntry], limit: Int = 10) -> [TimeEntry] {
         var seen = Set<EntryIdentity>()
         return Array(entries.filter { !$0.isRunning }.sorted {
             $0.timeInterval.start > $1.timeInterval.start
         }.filter { seen.insert(EntryIdentity($0)).inserted }.prefix(limit))
+    }
+
+    /// Completed entries of one project whose names match `query`, one per name: those that start with it first,
+    /// then those with a word that starts with it, then the rest; most recent first within each group.
+    public static func suggestions(matching query: String, projectID: UUID?, in entries: [TimeEntry],
+                                   limit: Int = 6) -> [TimeEntry] {
+        let needle = normalize(query)
+        guard !needle.isEmpty else { return [] }
+        var seen = Set<String>()
+        let candidates = entries.filter { !$0.isRunning && $0.projectID == projectID }
+            .sorted { $0.timeInterval.start > $1.timeInterval.start }
+            .filter { seen.insert($0.normalizedDescription).inserted }
+        let ranked = candidates.compactMap { entry -> (rank: Int, entry: TimeEntry)? in
+            let name = entry.normalizedDescription
+            guard name != needle, let range = name.range(of: needle) else { return nil }
+            if range.lowerBound == name.startIndex { return (0, entry) }
+            if name.contains(" " + needle) { return (1, entry) }
+            return (2, entry)
+        }
+        // A stable sort keeps the recency order inside each rank.
+        return Array(ranked.enumerated().sorted {
+            ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset)
+        }.prefix(limit).map(\.element.entry))
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 
     private struct EntryIdentity: Hashable {
